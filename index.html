@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VISIO — AI Image Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1c1c28;
+    --border: #2a2a3d;
+    --accent: #7c6aff;
+    --accent2: #ff6a9e;
+    --accent3: #6af7c8;
+    --text: #e8e8f5;
+    --muted: #6b6b8a;
+    --glow: rgba(124, 106, 255, 0.3);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 10%, rgba(124,106,255,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 50% at 80% 80%, rgba(106,247,200,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 30% at 70% 20%, rgba(255,106,158,0.06) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .grain {
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.5;
+  }
+
+  /* Layout */
+  .app {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 40px;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(20px);
+    background: rgba(10,10,15,0.6);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.6rem;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .logo span {
+    font-weight: 400;
+    -webkit-text-fill-color: var(--muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    display: block;
+    margin-top: -4px;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--surface);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+
+  .tab {
+    padding: 8px 20px;
+    border: none;
+    border-radius: 9px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: var(--muted);
+    background: transparent;
+    letter-spacing: 0.05em;
+  }
+
+  .tab.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 20px var(--glow);
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    color: var(--accent3);
+    letter-spacing: 0.1em;
+  }
+
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent3);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  /* Main */
+  main {
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 0;
+    height: calc(100vh - 73px);
+  }
+
+  /* Panel left */
+  .panel-left {
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: rgba(18,18,26,0.4);
+    backdrop-filter: blur(10px);
+  }
+
+  .panel-section {
+    padding: 28px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-section:last-child { border-bottom: none; }
+
+  .section-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Text to image panel */
+  .prompt-area {
+    width: 100%;
+    min-height: 120px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    resize: vertical;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+  }
+
+  .prompt-area:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,106,255,0.15);
+  }
+
+  .prompt-area::placeholder { color: var(--muted); }
+
+  /* Style chips */
+  .style-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .style-chip {
+    padding: 8px 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  .style-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  .style-chip.selected {
+    background: rgba(124,106,255,0.15);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 12px rgba(124,106,255,0.2);
+  }
+
+  /* Size selector */
+  .size-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .size-btn {
+    flex: 1;
+    padding: 10px 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .size-btn.selected {
+    background: rgba(106,247,200,0.1);
+    border-color: var(--accent3);
+    color: var(--accent3);
+  }
+
+  .size-ratio {
+    font-size: 0.6rem;
+    display: block;
+    margin-top: 2px;
+    opacity: 0.7;
+  }
+
+  /* Generate button */
+  .btn-generate {
+    width: 100%;
+    padding: 16px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    border-radius: 12px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #fff;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-generate::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .btn-generate:hover::before { opacity: 1; }
+  .btn-generate:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(124,106,255,0.4); }
+  .btn-generate:active { transform: translateY(0); }
+  .btn-generate:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* Upload panel */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    background: var(--surface2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent2);
+    background: rgba(255,106,158,0.05);
+  }
+
+  .upload-icon {
+    font-size: 2.5rem;
+    margin-bottom: 12px;
+  }
+
+  .upload-zone p {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .upload-zone strong { color: var(--accent2); }
+
+  #fileInput { display: none; }
+
+  .uploaded-preview {
+    margin-top: 16px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    position: relative;
+    display: none;
+  }
+
+  .uploaded-preview img {
+    width: 100%;
+    display: block;
+  }
+
+  .remove-upload {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 28px; height: 28px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+
+  .remove-upload:hover { background: rgba(255,100,100,0.8); }
+
+  .describe-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    background: rgba(255,106,158,0.1);
+    border: 1px solid rgba(255,106,158,0.3);
+    border-radius: 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--accent2);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+    display: none;
+  }
+
+  .describe-btn:hover { background: rgba(255,106,158,0.2); }
+
+  /* Panel right - canvas */
+  .panel-right {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .canvas-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(18,18,26,0.5);
+  }
+
+  .canvas-info {
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .tool-btn {
+    padding: 6px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  .tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Image canvas area */
+  .canvas-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    overflow: auto;
+    position: relative;
+  }
+
+  /* Grid gallery */
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
+    width: 100%;
+    align-content: start;
+  }
+
+  .image-card {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    position: relative;
+    cursor: pointer;
+    transition: all 0.3s;
+    animation: fadeIn 0.4s ease forwards;
+    opacity: 0;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(16px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .image-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-4px);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4), 0 0 30px rgba(124,106,255,0.15);
+  }
+
+  .image-card img {
+    width: 100%;
+    display: block;
+    transition: transform 0.4s;
+  }
+
+  .image-card:hover img { transform: scale(1.03); }
+
+  .card-meta {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  .card-prompt {
+    font-size: 0.72rem;
+    color: var(--muted);
+    line-height: 1.5;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .card-tag {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 8px;
+    background: rgba(124,106,255,0.15);
+    border-radius: 4px;
+    font-size: 0.62rem;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    max-width: 380px;
+  }
+
+  .empty-icon {
+    font-size: 4rem;
+    margin-bottom: 20px;
+    opacity: 0.3;
+    filter: grayscale(1);
+  }
+
+  .empty-state h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+    color: var(--text);
+  }
+
+  .empty-state p {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  /* Loading state */
+  .loading-card {
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    overflow: hidden;
+    animation: fadeIn 0.3s ease forwards;
+  }
+
+  .loading-shimmer {
+    height: 280px;
+    background: linear-gradient(90deg,
+      var(--surface2) 25%,
+      rgba(124,106,255,0.1) 50%,
+      var(--surface2) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    position: relative;
+  }
+
+  .loading-shimmer::after {
+    content: 'Generando...';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .loading-meta {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  .loading-line {
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 4px;
+    margin-bottom: 6px;
+    animation: shimmer 1.5s infinite;
+    background-size: 200% 100%;
+  }
+
+  .loading-line.short { width: 60%; }
+
+  /* Image modal */
+  .modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(10px);
+    animation: fadeIn 0.2s ease;
+  }
+
+  .modal.open { display: flex; }
+
+  .modal-content {
+    max-width: 90vw;
+    max-height: 90vh;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    position: relative;
+  }
+
+  .modal-content img {
+    max-width: 100%;
+    max-height: 80vh;
+    display: block;
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 12px; right: 12px;
+    width: 36px; height: 36px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    z-index: 1;
+  }
+
+  .modal-close:hover { background: rgba(255,100,100,0.7); }
+
+  .modal-info {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .modal-info p {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .modal-download {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 8px 16px;
+    background: rgba(106,247,200,0.1);
+    border: 1px solid rgba(106,247,200,0.3);
+    border-radius: 8px;
+    font-size: 0.75rem;
+    color: var(--accent3);
+    cursor: pointer;
+    transition: all 0.2s;
+    text-decoration: none;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .modal-download:hover { background: rgba(106,247,200,0.2); }
+
+  /* Tab panels */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* Notification */
+  .notif {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    padding: 14px 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-size: 0.78rem;
+    color: var(--text);
+    z-index: 200;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    max-width: 300px;
+    line-height: 1.5;
+  }
+
+  .notif.show { transform: translateY(0); opacity: 1; }
+  .notif.success { border-color: rgba(106,247,200,0.4); }
+  .notif.error { border-color: rgba(255,100,100,0.4); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .panel-left { max-height: 50vh; border-right: none; border-bottom: 1px solid var(--border); }
+    header { padding: 16px 20px; }
+    .logo span { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<div class="app">
+
+  <header>
+    <div class="logo">
+      VISIO
+      <span>AI IMAGE STUDIO</span>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('generate')">✦ Generar</button>
+      <button class="tab" onclick="switchTab('upload')">↑ Subir</button>
+    </div>
+    <div class="status-dot">
+      <div class="dot"></div>
+      CLAUDE AI
+    </div>
+  </header>
+
+  <main>
+    <!-- Left Panel -->
+    <aside class="panel-left">
+
+      <!-- TEXT TO IMAGE TAB -->
+      <div class="tab-panel active" id="panel-generate">
+
+        <div class="panel-section">
+          <div class="section-label">Descripción</div>
+          <textarea class="prompt-area" id="promptInput"
+            placeholder="Describe la imagen que quieres crear...&#10;&#10;Ej: Un dragón de cristal sobre una ciudad futurista al atardecer, estilo cinematográfico, ultra detallado"></textarea>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-label">Estilo</div>
+          <div class="style-grid">
+            <button class="style-chip selected" data-style="fotorrealista" onclick="selectStyle(this)">📷 Foto</button>
+            <button class="style-chip" data-style="anime" onclick="selectStyle(this)">🎌 Anime</button>
+            <button class="style-chip" data-style="acuarela" onclick="selectStyle(this)">🎨 Acuarela</button>
+            <button class="style-chip" data-style="3D render" onclick="selectStyle(this)">💎 3D</button>
+            <button class="style-chip" data-style="ilustración digital" onclick="selectStyle(this)">✏️ Ilustración</button>
+            <button class="style-chip" data-style="pintura al óleo" onclick="selectStyle(this)">🖼️ Óleo</button>
+            <button class="style-chip" data-style="cómic" onclick="selectStyle(this)">💬 Cómic</button>
+            <button class="style-chip" data-style="pixel art" onclick="selectStyle(this)">👾 Pixel</button>
+            <button class="style-chip" data-style="cyberpunk" onclick="selectStyle(this)">⚡ Cyber</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-label">Proporción</div>
+          <div class="size-row">
+            <button class="size-btn selected" data-size="cuadrada (1:1)" onclick="selectSize(this)">
+              ■ Cuadrado
+              <span class="size-ratio">1 : 1</span>
+            </button>
+            <button class="size-btn" data-size="horizontal (16:9)" onclick="selectSize(this)">
+              ▬ Horizontal
+              <span class="size-ratio">16 : 9</span>
+            </button>
+            <button class="size-btn" data-size="vertical (9:16)" onclick="selectSize(this)">
+              ▮ Vertical
+              <span class="size-ratio">9 : 16</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <button class="btn-generate" id="generateBtn" onclick="generateImage()">
+            ✦ Generar Imagen
+          </button>
+        </div>
+
+      </div>
+
+      <!-- UPLOAD TAB -->
+      <div class="tab-panel" id="panel-upload">
+
+        <div class="panel-section">
+          <div class="section-label">Subir imagen</div>
+          <div class="upload-zone" id="uploadZone"
+            onclick="document.getElementById('fileInput').click()"
+            ondrop="handleDrop(event)"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)">
+            <div class="upload-icon">⬆</div>
+            <p><strong>Haz clic o arrastra</strong> tu imagen aquí<br>PNG, JPG, WEBP — máx 10MB</p>
+          </div>
+          <input type="file" id="fileInput" accept="image/*" onchange="handleFileSelect(event)">
+
+          <div class="uploaded-preview" id="uploadedPreview">
+            <img id="previewImg" src="" alt="Preview">
+            <button class="remove-upload" onclick="removeUpload()">✕</button>
+          </div>
+          <button class="describe-btn" id="describeBtn" onclick="describeImage()">
+            ✦ Analizar y describir imagen con IA
+          </button>
+        </div>
+
+        <div class="panel-section" id="analysisSection" style="display:none">
+          <div class="section-label">Análisis IA</div>
+          <div class="prompt-area" id="analysisResult" style="min-height:80px; cursor:default; display:block; white-space:pre-wrap; overflow-y:auto;"></div>
+          <button class="btn-generate" style="margin-top:14px; background: linear-gradient(135deg, var(--accent2), #ff9a6a);" onclick="generateFromAnalysis()">
+            ✦ Generar variación
+          </button>
+        </div>
+
+      </div>
+
+    </aside>
+
+    <!-- Right Canvas -->
+    <section class="panel-right">
+      <div class="canvas-toolbar">
+        <span class="canvas-info" id="canvasInfo">0 imágenes generadas</span>
+        <div class="toolbar-actions">
+          <button class="tool-btn" onclick="clearGallery()">✕ Limpiar</button>
+        </div>
+      </div>
+
+      <div class="canvas-area" id="canvasArea">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">✦</div>
+          <h2>Tu lienzo está vacío</h2>
+          <p>Describe una imagen en el panel izquierdo y pulsa <em>Generar</em> para crear con IA.<br>O sube una foto para analizarla.</p>
+        </div>
+        <div class="gallery-grid" id="galleryGrid" style="display:none"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="imageModal">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <img id="modalImg" src="" alt="">
+    <div class="modal-info">
+      <p id="modalPrompt"></p>
+      <a class="modal-download" id="modalDownload" download="visio-image.png">↓ Descargar imagen</a>
+    </div>
+  </div>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+  let selectedStyle = 'fotorrealista';
+  let selectedSize = 'cuadrada (1:1)';
+  let imageCount = 0;
+  let uploadedImageData = null;
+
+  // --- TAB SWITCHING ---
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach((t,i) => {
+      t.classList.toggle('active', (i === 0 && tab === 'generate') || (i === 1 && tab === 'upload'));
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+  }
+
+  // --- STYLE & SIZE SELECTION ---
+  function selectStyle(el) {
+    document.querySelectorAll('.style-chip').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedStyle = el.dataset.style;
+  }
+
+  function selectSize(el) {
+    document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedSize = el.dataset.size;
+  }
+
+  // --- GENERATE IMAGE ---
+  async function generateImage() {
+    const prompt = document.getElementById('promptInput').value.trim();
+    if (!prompt) { showNotif('⚠ Escribe una descripción primero', 'error'); return; }
+
+    const btn = document.getElementById('generateBtn');
+    btn.disabled = true;
+    btn.textContent = '⟳ Generando...';
+
+    showGallery();
+    const loadingCard = addLoadingCard();
+
+    try {
+      const fullPrompt = `${prompt}, estilo ${selectedStyle}, proporción ${selectedSize}`;
+      const imageUrl = await callClaudeForImage(fullPrompt);
+      loadingCard.remove();
+      addImageCard(imageUrl, prompt, selectedStyle);
+      imageCount++;
+      updateCount();
+      showNotif('✦ Imagen generada con éxito', 'success');
+    } catch (e) {
+      loadingCard.remove();
+      showNotif('✕ Error al generar: ' + e.message, 'error');
+    }
+
+    btn.disabled = false;
+    btn.textContent = '✦ Generar Imagen';
+  }
+
+  // --- CALL CLAUDE API ---
+  async function callClaudeForImage(prompt) {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{
+          role: "user",
+          content: `Genera una imagen SVG artística y detallada de: "${prompt}". 
+          
+          Crea un SVG completo (800x800 o proporcional) con:
+          - Colores ricos y vibrantes
+          - Composición artística con profundidad
+          - Múltiples elementos visuales detallados
+          - Gradientes, sombras y efectos visuales
+          - Atmósfera y mood acordes al prompt
+          
+          Responde ÚNICAMENTE con el código SVG completo, comenzando con <svg y terminando con </svg>. Sin explicaciones.`
+        }]
+      })
+    });
+
+    if (!response.ok) throw new Error('Error de API: ' + response.status);
+    const data = await response.json();
+    const svgText = data.content.map(b => b.text || '').join('');
+
+    // Extract SVG
+    const match = svgText.match(/<svg[\s\S]*<\/svg>/i);
+    if (!match) throw new Error('No se generó SVG válido');
+
+    const blob = new Blob([match[0]], {type: 'image/svg+xml'});
+    return URL.createObjectURL(blob);
+  }
+
+  // --- GALLERY MANAGEMENT ---
+  function showGallery() {
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('galleryGrid').style.display = 'grid';
+  }
+
+  function addLoadingCard() {
+    const grid = document.getElementById('galleryGrid');
+    const card = document.createElement('div');
+    card.className = 'loading-card';
+    card.innerHTML = `
+      <div class="loading-shimmer"></div>
+      <div class="loading-meta">
+        <div class="loading-line"></div>
+        <div class="loading-line short"></div>
+      </div>`;
+    grid.prepend(card);
+    return card;
+  }
+
+  function addImageCard(url, prompt, style) {
+    const grid = document.getElementById('galleryGrid');
+    const card = document.createElement('div');
+    card.className = 'image-card';
+    card.innerHTML = `
+      <img src="${url}" alt="${prompt}" loading="lazy">
+      <div class="card-meta">
+        <p class="card-prompt">${prompt}</p>
+        <span class="card-tag">${style}</span>
+      </div>`;
+    card.addEventListener('click', () => openModal(url, prompt));
+    grid.prepend(card);
+  }
+
+  function clearGallery() {
+    document.getElementById('galleryGrid').innerHTML = '';
+    document.getElementById('galleryGrid').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'block';
+    imageCount = 0;
+    updateCount();
+  }
+
+  function updateCount() {
+    document.getElementById('canvasInfo').textContent = `${imageCount} imagen${imageCount !== 1 ? 'es' : ''} generada${imageCount !== 1 ? 's' : ''}`;
+  }
+
+  // --- MODAL ---
+  function openModal(url, prompt) {
+    document.getElementById('modalImg').src = url;
+    document.getElementById('modalPrompt').textContent = prompt;
+    document.getElementById('modalDownload').href = url;
+    document.getElementById('imageModal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('imageModal').classList.remove('open');
+  }
+
+  document.getElementById('imageModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+  });
+
+  // --- FILE UPLOAD ---
+  function handleDragOver(e) {
+    e.preventDefault();
+    document.getElementById('uploadZone').classList.add('drag-over');
+  }
+
+  function handleDragLeave() {
+    document.getElementById('uploadZone').classList.remove('drag-over');
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('uploadZone').classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) processFile(file);
+    else showNotif('⚠ Solo se aceptan imágenes', 'error');
+  }
+
+  function handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (file) processFile(file);
+  }
+
+  function processFile(file) {
+    if (file.size > 10 * 1024 * 1024) { showNotif('⚠ Imagen demasiado grande (máx 10MB)', 'error'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      uploadedImageData = e.target.result;
+      document.getElementById('previewImg').src = uploadedImageData;
+      document.getElementById('uploadedPreview').style.display = 'block';
+      document.getElementById('describeBtn').style.display = 'block';
+      showNotif('✦ Imagen cargada correctamente', 'success');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removeUpload() {
+    uploadedImageData = null;
+    document.getElementById('uploadedPreview').style.display = 'none';
+    document.getElementById('describeBtn').style.display = 'none';
+    document.getElementById('analysisSection').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+  }
+
+  // --- DESCRIBE IMAGE ---
+  async function describeImage() {
+    if (!uploadedImageData) return;
+    const btn = document.getElementById('describeBtn');
+    btn.textContent = '⟳ Analizando...';
+    btn.disabled = true;
+
+    try {
+      const base64Data = uploadedImageData.split(',')[1];
+      const mediaType = uploadedImageData.split(':')[1].split(';')[0];
+
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "image", source: { type: "base64", media_type: mediaType, data: base64Data } },
+              { type: "text", text: `Analiza esta imagen detalladamente como un experto en arte y fotografía.
+              
+              Describe:
+              1. Qué se ve exactamente
+              2. Colores, iluminación y atmósfera
+              3. Estilo artístico o fotográfico
+              4. Composición y estructura
+              5. Emociones o sensaciones que transmite
+              
+              Luego, escribe un prompt creativo (en español) para generar una variación artística mejorada de esta imagen.` }
+            ]
+          }]
+        })
+      });
+
+      if (!response.ok) throw new Error('Error de API');
+      const data = await response.json();
+      const analysis = data.content.map(b => b.text || '').join('');
+
+      document.getElementById('analysisResult').textContent = analysis;
+      document.getElementById('analysisSection').style.display = 'block';
+      showNotif('✦ Análisis completado', 'success');
+    } catch (e) {
+      showNotif('✕ Error al analizar: ' + e.message, 'error');
+    }
+
+    btn.textContent = '✦ Analizar y describir imagen con IA';
+    btn.disabled = false;
+  }
+
+  // --- GENERATE FROM ANALYSIS ---
+  async function generateFromAnalysis() {
+    const analysis = document.getElementById('analysisResult').textContent;
+    if (!analysis) return;
+
+    // Extract prompt from analysis (last paragraph usually contains the prompt)
+    const lines = analysis.split('\n').filter(l => l.trim());
+    const prompt = lines[lines.length - 1] || analysis.substring(0, 200);
+
+    // Switch to generate tab and set prompt
+    switchTab('generate');
+    document.getElementById('promptInput').value = prompt;
+    await generateImage();
+  }
+
+  // --- NOTIFICATION ---
+  function showNotif(msg, type = '') {
+    const notif = document.getElementById('notif');
+    notif.textContent = msg;
+    notif.className = 'notif ' + type + ' show';
+    setTimeout(() => notif.classList.remove('show'), 3000);
+  }
+
+  // --- KEYBOARD SHORTCUT ---
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') generateImage();
+    if (e.key === 'Escape') closeModal();
+  });
+</script>
+</body>
+</html>
